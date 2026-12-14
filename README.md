@@ -1,36 +1,50 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# AliSocialPilot AI
 
-## Getting Started
+Multi-tenant AI-powered Social Media Management & Automation platform built with Next.js 16, React 19, TypeScript, Tailwind CSS v4, and Prisma (PostgreSQL).
 
-First, run the development server:
+## Features
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+- **Admin Portal (`/admin`)**: Client onboarding & management, social accounts, AI Content Studio, Reel & Video Studio, Post Composer, Content Calendar, Publishing Queue, Trending & Discovery, Competitor Analysis, Analytics & PDF Reports, AI Agents, Automation Workflows (n8n webhook support), Media Library, Brand Management, Team Management, AI API Settings, Notifications, and System Settings.
+- **Client Portal (`/client`)**: Dedicated workspace for client organizations with social accounts, AI studios, post composer, calendar, approval center, published posts, trending content, analytics, brand profile, media library, content requests, notifications, and settings.
+- **Security & Auth**: JWT session cookies (`jose`), bcrypt password hashing (`bcryptjs`), AES-256-GCM encryption for OAuth tokens and AI provider keys, and audit logging.
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Prerequisites
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+- Node.js 20+
+- Docker & Docker Compose (or a local PostgreSQL 16+ instance)
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Quick Start
 
-## Learn More
+1. **Install dependencies**
+   ```bash
+   npm install
+   ```
 
-To learn more about Next.js, take a look at the following resources:
+2. **Configure environment variables**
+   Copy `.env.example` to `.env` and fill in `DATABASE_URL`, `AUTH_SECRET`, `ENCRYPTION_KEY`, `NEXT_PUBLIC_APP_URL`, and `N8N_WEBHOOK_SECRET` (plus any optional social OAuth credentials).
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+3. **Start PostgreSQL**
+   ```bash
+   docker compose up -d
+   ```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+4. **Push Prisma schema & seed database**
+   ```bash
+   npm run db:push
+   npm run db:seed
+   ```
 
-## Deploy on Vercel
+5. **Run the development server**
+   ```bash
+   npm run dev
+   ```
+   Open [http://localhost:3000](http://localhost:3000).
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Scripts
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- `npm run dev` — Start Next.js development server
+- `npm run build` — Build production bundle
+- `npm run start` — Start production server
+- `npm run lint` — Run ESLint
+- `npm run db:push` — Push Prisma schema to PostgreSQL
+- `npm run db:seed` — Seed initial database records

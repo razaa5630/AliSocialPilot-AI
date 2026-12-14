@@ -1,0 +1,847 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================================
+// ENUMS
+// ============================================================================
+
+enum UserRole {
+  SUPER_ADMIN
+  AGENCY_TEAM_MEMBER
+  CLIENT_OWNER
+  CLIENT_CONTENT_APPROVER
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+  INVITED
+}
+
+enum OrganizationStatus {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+}
+
+enum PlatformType {
+  INSTAGRAM
+  FACEBOOK
+  YOUTUBE
+  TIKTOK
+  LINKEDIN
+  PINTEREST
+  X
+  THREADS
+  TELEGRAM
+}
+
+enum ConnectionStatus {
+  CONNECTED
+  EXPIRED
+  DISCONNECTED
+  ERROR
+  DEMO
+}
+
+enum PostStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+  REVISION_REQUESTED
+  SCHEDULED
+  PUBLISHING
+  PUBLISHED
+  FAILED
+  CANCELLED
+}
+
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  REVISION_REQUESTED
+}
+
+enum JobStatus {
+  QUEUED
+  PROCESSING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum AgentType {
+  CONTENT_RESEARCH
+  CONTENT_STRATEGY
+  CAPTION_GENERATION
+  CREATIVE_GENERATION
+  REEL_SCRIPT
+  PUBLISHING
+  ANALYTICS
+  PROFILE_OPTIMIZATION
+  TREND_INTELLIGENCE
+  SOCIAL_MEDIA_MANAGER
+}
+
+enum TaskStatus {
+  PENDING
+  RUNNING
+  COMPLETED
+  FAILED
+  RETRYING
+}
+
+enum WorkflowType {
+  DAILY_CONTENT_RESEARCH
+  WEEKLY_CONTENT_CALENDAR
+  AI_CONTENT_PRODUCTION
+  AUTOMATED_PUBLISHING
+  TREND_MONITORING
+  WEEKLY_ANALYTICS
+}
+
+enum MediaType {
+  IMAGE
+  VIDEO
+  GRAPHIC
+  THUMBNAIL
+  LOGO
+  DOCUMENT
+}
+
+enum AIProviderType {
+  GEMINI
+  GROQ
+  HUGGINGFACE
+  OPENROUTER
+  OPENAI_COMPATIBLE
+}
+
+// ============================================================================
+// 1. USERS & ORGANIZATIONS (MULTI-TENANT ISOLATION)
+// ============================================================================
+
+model User {
+  id           String     @id @default(cuid())
+  email        String     @unique
+  name         String
+  passwordHash String
+  role         UserRole   @default(CLIENT_OWNER)
+  status       UserStatus @default(ACTIVE)
+  avatarUrl    String?
+  phone        String?
+  lastLoginAt  DateTime?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  memberships      OrganizationMember[]
+  createdPosts     Post[]               @relation("PostCreator")
+  approvalRequests ApprovalRequest[]    @relation("ApprovalReviewer")
+  approvalComments ApprovalComment[]
+  notifications    Notification[]
+  auditLogs        AuditLog[]
+
+  @@index([role])
+  @@index([status])
+  @@map("users")
+}
+
+model Organization {
+  id              String             @id @default(cuid())
+  orgCode         String             @unique
+  name            String
+  slug            String             @unique
+  status          OrganizationStatus @default(ACTIVE)
+  requireApproval Boolean            @default(true)
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  members              OrganizationMember[]
+  clientProfile        ClientProfile?
+  services             ClientService[]
+  brandProfiles        BrandProfile[]
+  socialAccounts       SocialAccount[]
+  oauthConnections     OAuthConnection[]
+  contentProjects      ContentProject[]
+  contentDrafts        ContentDraft[]
+  posts                Post[]
+  publishingJobs       PublishingJob[]
+  approvalRequests     ApprovalRequest[]
+  calendarEntries      ContentCalendar[]
+  analyticsSnapshots   AnalyticsSnapshot[]
+  trendDiscoveries     TrendDiscovery[]
+  competitors          Competitor[]
+  aiUsageLogs          AIUsageLog[]
+  aiAgentTasks         AIAgentTask[]
+  automationWorkflows  AutomationWorkflow[]
+  automationExecutions AutomationExecution[]
+  mediaAssets          MediaAsset[]
+  notifications        Notification[]
+  auditLogs            AuditLog[]
+
+  @@index([status])
+  @@map("organizations")
+}
+
+model OrganizationMember {
+  id             String   @id @default(cuid())
+  organizationId String
+  userId         String
+  role           UserRole
+  permissions    Json     @default("{}")
+  isPrimary      Boolean  @default(false)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, userId])
+  @@index([userId])
+  @@index([organizationId])
+  @@map("organization_members")
+}
+
+model ClientProfile {
+  id                String   @id @default(cuid())
+  organizationId    String   @unique
+  businessName      String
+  clientName        String
+  email             String
+  phone             String?
+  businessCategory  String
+  website           String?
+  businessLocation  String?
+  targetAudience    String?
+  preferredLanguage String   @default("English")
+  timezone          String   @default("UTC")
+  brandDescription  String?
+  notes             String?
+  invitedAt         DateTime?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@map("client_profiles")
+}
+
+model ClientService {
+  id             String   @id @default(cuid())
+  organizationId String
+  serviceName    String
+  enabled        Boolean  @default(true)
+  monthlyQuota   Int?
+  config         Json     @default("{}")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, serviceName])
+  @@index([organizationId])
+  @@map("client_services")
+}
+
+model BrandProfile {
+  id               String   @id @default(cuid())
+  organizationId   String
+  name             String
+  tagline          String?
+  voiceTone        String   @default("Professional & Engaging")
+  primaryColor     String   @default("#6366f1")
+  secondaryColor   String   @default("#0f172a")
+  logoUrl          String?
+  guidelines       String?
+  keywords         String[] @default([])
+  targetPillars    String[] @default([])
+  bioSuggestions   Json     @default("{}")
+  completenessScore Int     @default(0)
+  isDefault        Boolean  @default(false)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  posts        Post[]
+
+  @@index([organizationId])
+  @@map("brand_profiles")
+}
+
+// ============================================================================
+// 2. SOCIAL MEDIA PLATFORMS, ACCOUNTS & ENCRYPTED OAUTH
+// ============================================================================
+
+model SocialPlatform {
+  id                   String       @id @default(cuid())
+  platform             PlatformType @unique
+  displayName          String
+  supportsDirectPost   Boolean      @default(true)
+  supportsVideo        Boolean      @default(true)
+  supportsCarousel     Boolean      @default(true)
+  supportsAnalytics    Boolean      @default(true)
+  supportsProfileWrite Boolean      @default(false)
+  maxCaptionLength     Int          @default(2200)
+  requiredScopes       String[]     @default([])
+  capabilities         Json         @default("{}")
+  createdAt            DateTime     @default(now())
+  updatedAt            DateTime     @updatedAt
+
+  accounts         SocialAccount[]
+  oauthConnections OAuthConnection[]
+
+  @@map("social_platforms")
+}
+
+model SocialAccount {
+  id               String           @id @default(cuid())
+  organizationId   String
+  platformId       String
+  platform         PlatformType
+  accountName      String
+  handle           String
+  externalId       String
+  profileImageUrl  String?
+  followersCount   Int              @default(0)
+  connectionStatus ConnectionStatus @default(CONNECTED)
+  isDemo           Boolean          @default(false)
+  permissions      String[]         @default([])
+  metadata         Json             @default("{}")
+  lastSyncedAt     DateTime?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  organization       Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  socialPlatform     SocialPlatform      @relation(fields: [platformId], references: [id])
+  oauthConnections   OAuthConnection[]
+  publishingJobs     PublishingJob[]
+  analyticsSnapshots AnalyticsSnapshot[]
+
+  @@unique([organizationId, platform, externalId])
+  @@index([organizationId])
+  @@index([platform])
+  @@map("social_accounts")
+}
+
+model OAuthConnection {
+  id              String           @id @default(cuid())
+  organizationId  String
+  socialAccountId String
+  platformId      String
+  providerUserId  String
+  scopes          String[]         @default([])
+  status          ConnectionStatus @default(CONNECTED)
+  expiresAt       DateTime?
+  lastRefreshedAt DateTime?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  organization   Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  socialAccount  SocialAccount   @relation(fields: [socialAccountId], references: [id], onDelete: Cascade)
+  socialPlatform SocialPlatform  @relation(fields: [platformId], references: [id])
+  encryptedToken EncryptedToken?
+
+  @@index([organizationId])
+  @@index([socialAccountId])
+  @@map("oauth_connections")
+}
+
+model EncryptedToken {
+  id                String   @id @default(cuid())
+  oauthConnectionId String   @unique
+  encryptedAccess   String
+  encryptedRefresh  String?
+  iv                String
+  authTag           String
+  keyVersion        Int      @default(1)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  oauthConnection OAuthConnection @relation(fields: [oauthConnectionId], references: [id], onDelete: Cascade)
+
+  @@map("encrypted_tokens")
+}
+
+// ============================================================================
+// 3. CONTENT STUDIO, POSTS, PUBLISHING & APPROVALS
+// ============================================================================
+
+model ContentProject {
+  id             String   @id @default(cuid())
+  organizationId String
+  title          String
+  objective      String?
+  platform       PlatformType?
+  status         String   @default("ACTIVE")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  drafts       ContentDraft[]
+
+  @@index([organizationId])
+  @@map("content_projects")
+}
+
+model ContentDraft {
+  id             String       @id @default(cuid())
+  organizationId String
+  projectId      String?
+  platform       PlatformType
+  contentType    String
+  topic          String
+  language       String       @default("English")
+  tone           String       @default("Professional")
+  headline       String?
+  caption        String
+  hashtags       String[]     @default([])
+  cta            String?
+  scriptData     Json?
+  isDemoAI       Boolean      @default(false)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  project      ContentProject? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId])
+  @@map("content_drafts")
+}
+
+model Post {
+  id               String         @id @default(cuid())
+  organizationId   String
+  brandProfileId   String?
+  createdById      String
+  title            String
+  caption          String
+  hashtags         String[]       @default([])
+  cta              String?
+  platformCaptions Json           @default("{}")
+  targetPlatforms  PlatformType[] @default([])
+  status           PostStatus     @default(DRAFT)
+  scheduledFor     DateTime?
+  publishedAt      DateTime?
+  timezone         String         @default("UTC")
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  organization     Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  brandProfile     BrandProfile?     @relation(fields: [brandProfileId], references: [id], onDelete: SetNull)
+  createdBy        User              @relation("PostCreator", fields: [createdById], references: [id])
+  media            PostMedia[]
+  publishingJobs   PublishingJob[]
+  approvalRequests ApprovalRequest[]
+  calendarEntries  ContentCalendar[]
+
+  @@index([organizationId, status])
+  @@index([scheduledFor])
+  @@map("posts")
+}
+
+model PostMedia {
+  id           String    @id @default(cuid())
+  postId       String
+  mediaAssetId String
+  sortOrder    Int       @default(0)
+  createdAt    DateTime  @default(now())
+
+  post       Post       @relation(fields: [postId], references: [id], onDelete: Cascade)
+  mediaAsset MediaAsset @relation(fields: [mediaAssetId], references: [id], onDelete: Cascade)
+
+  @@unique([postId, mediaAssetId])
+  @@map("post_media")
+}
+
+model PublishingJob {
+  id              String       @id @default(cuid())
+  organizationId  String
+  postId          String
+  socialAccountId String
+  platform        PlatformType
+  status          JobStatus    @default(QUEUED)
+  scheduledAt     DateTime
+  executedAt      DateTime?
+  externalPostId  String?
+  externalPostUrl String?
+  manualRequired  Boolean      @default(false)
+  manualNotes     String?
+  errorMessage    String?
+  retryCount      Int          @default(0)
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  organization  Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  post          Post            @relation(fields: [postId], references: [id], onDelete: Cascade)
+  socialAccount SocialAccount   @relation(fields: [socialAccountId], references: [id], onDelete: Cascade)
+  logs          PublishingLog[]
+
+  @@index([organizationId, status])
+  @@index([scheduledAt])
+  @@map("publishing_jobs")
+}
+
+model PublishingLog {
+  id              String   @id @default(cuid())
+  publishingJobId String
+  level           String   @default("INFO")
+  message         String
+  payload         Json?
+  createdAt       DateTime @default(now())
+
+  publishingJob PublishingJob @relation(fields: [publishingJobId], references: [id], onDelete: Cascade)
+
+  @@index([publishingJobId])
+  @@map("publishing_logs")
+}
+
+model ApprovalRequest {
+  id             String         @id @default(cuid())
+  organizationId String
+  postId         String
+  reviewerId     String?
+  status         ApprovalStatus @default(PENDING)
+  requestedAt    DateTime       @default(now())
+  decidedAt      DateTime?
+  decisionNotes  String?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  organization Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  post         Post              @relation(fields: [postId], references: [id], onDelete: Cascade)
+  reviewer     User?             @relation("ApprovalReviewer", fields: [reviewerId], references: [id], onDelete: SetNull)
+  comments     ApprovalComment[]
+
+  @@index([organizationId, status])
+  @@index([postId])
+  @@map("approval_requests")
+}
+
+model ApprovalComment {
+  id                String   @id @default(cuid())
+  approvalRequestId String
+  authorId          String
+  comment           String
+  createdAt         DateTime @default(now())
+
+  approvalRequest ApprovalRequest @relation(fields: [approvalRequestId], references: [id], onDelete: Cascade)
+  author          User            @relation(fields: [authorId], references: [id])
+
+  @@index([approvalRequestId])
+  @@map("approval_comments")
+}
+
+model ContentCalendar {
+  id             String       @id @default(cuid())
+  organizationId String
+  postId         String?
+  title          String
+  platform       PlatformType
+  scheduledDate  DateTime
+  timezone       String       @default("UTC")
+  status         PostStatus   @default(SCHEDULED)
+  colorTag       String       @default("#6366f1")
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  post         Post?        @relation(fields: [postId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, scheduledDate])
+  @@map("content_calendar")
+}
+
+// ============================================================================
+// 4. ANALYTICS, TRENDS & COMPETITOR INTELLIGENCE
+// ============================================================================
+
+model AnalyticsSnapshot {
+  id              String       @id @default(cuid())
+  organizationId  String
+  socialAccountId String?
+  platform        PlatformType
+  periodDate      DateTime
+  followers       Int          @default(0)
+  followerGrowth  Int          @default(0)
+  reach           Int          @default(0)
+  impressions     Int          @default(0)
+  engagement      Int          @default(0)
+  likes           Int          @default(0)
+  comments        Int          @default(0)
+  shares          Int          @default(0)
+  saves           Int          @default(0)
+  videoViews      Int          @default(0)
+  watchTimeSec    Int          @default(0)
+  isDemo          Boolean      @default(false)
+  createdAt       DateTime     @default(now())
+
+  organization  Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  socialAccount SocialAccount? @relation(fields: [socialAccountId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, periodDate])
+  @@map("analytics_snapshots")
+}
+
+model TrendDiscovery {
+  id             String       @id @default(cuid())
+  organizationId String?
+  platform       PlatformType
+  industry       String
+  country        String       @default("Global")
+  language       String       @default("English")
+  title          String
+  summary        String
+  sourceUrl      String?
+  thumbnailUrl   String?
+  creatorHandle  String?
+  hashtags       String[]     @default([])
+  relevanceScore Int          @default(80)
+  metricsNote    String?
+  isDemo         Boolean      @default(true)
+  publishedAt    DateTime?
+  createdAt      DateTime     @default(now())
+
+  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, platform])
+  @@map("trend_discoveries")
+}
+
+model Competitor {
+  id             String       @id @default(cuid())
+  organizationId String
+  name           String
+  platform       PlatformType
+  handle         String
+  profileUrl     String?
+  industry       String?
+  notes          String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  organization Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  insights     CompetitorInsight[]
+
+  @@index([organizationId])
+  @@map("competitors")
+}
+
+model CompetitorInsight {
+  id               String   @id @default(cuid())
+  competitorId     String
+  postingFrequency String?
+  topFormats       String[] @default([])
+  topHashtags      String[] @default([])
+  contentGaps      String[] @default([])
+  recommendations  String[] @default([])
+  availabilityNote String
+  isDemo           Boolean  @default(true)
+  analyzedAt       DateTime @default(now())
+
+  competitor Competitor @relation(fields: [competitorId], references: [id], onDelete: Cascade)
+
+  @@index([competitorId])
+  @@map("competitor_insights")
+}
+
+// ============================================================================
+// 5. AI PROVIDERS, MODELS, AGENTS & AUTOMATION WORKFLOWS
+// ============================================================================
+
+model AIProvider {
+  id              String         @id @default(cuid())
+  providerType    AIProviderType @unique
+  displayName     String
+  isEnabled       Boolean        @default(false)
+  encryptedApiKey String?
+  apiKeyIv        String?
+  apiKeyAuthTag   String?
+  baseUrl         String?
+  defaultModel    String?
+  fallbackModel   String?
+  monthlyLimit    Int?
+  requestsCount   Int            @default(0)
+  errorCount      Int            @default(0)
+  lastError       String?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  models    AIModel[]
+  usageLogs AIUsageLog[]
+
+  @@map("ai_providers")
+}
+
+model AIModel {
+  id         String   @id @default(cuid())
+  providerId String
+  modelId    String
+  label      String
+  isFreeTier Boolean  @default(true)
+  isDefault  Boolean  @default(false)
+  isFallback Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  provider AIProvider @relation(fields: [providerId], references: [id], onDelete: Cascade)
+
+  @@unique([providerId, modelId])
+  @@map("ai_models")
+}
+
+model AIUsageLog {
+  id               String   @id @default(cuid())
+  organizationId   String?
+  providerId       String
+  modelId          String
+  feature          String
+  promptTokens     Int      @default(0)
+  completionTokens Int      @default(0)
+  totalTokens      Int      @default(0)
+  success          Boolean  @default(true)
+  errorMessage     String?
+  isDemo           Boolean  @default(false)
+  createdAt        DateTime @default(now())
+
+  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  provider     AIProvider    @relation(fields: [providerId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@index([createdAt])
+  @@map("ai_usage_logs")
+}
+
+model AIAgentTask {
+  id               String     @id @default(cuid())
+  organizationId   String
+  agentType        AgentType
+  title            String
+  inputPayload     Json       @default("{}")
+  outputPayload    Json?
+  status           TaskStatus @default(PENDING)
+  requiresApproval Boolean    @default(true)
+  retryCount       Int        @default(0)
+  errorMessage     String?
+  startedAt        DateTime?
+  completedAt      DateTime?
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, status])
+  @@map("ai_agent_tasks")
+}
+
+model AutomationWorkflow {
+  id             String       @id @default(cuid())
+  organizationId String?
+  workflowType   WorkflowType
+  name           String
+  description    String
+  cronSchedule   String?
+  n8nWebhookUrl  String?
+  isEnabled      Boolean      @default(true)
+  config         Json         @default("{}")
+  lastRunAt      DateTime?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  organization Organization?         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  executions   AutomationExecution[]
+
+  @@index([organizationId])
+  @@map("automation_workflows")
+}
+
+model AutomationExecution {
+  id             String     @id @default(cuid())
+  workflowId     String
+  organizationId String?
+  status         TaskStatus @default(PENDING)
+  triggerSource  String     @default("MANUAL")
+  stepsLog       Json       @default("[]")
+  resultSummary  String?
+  errorMessage   String?
+  startedAt      DateTime   @default(now())
+  completedAt    DateTime?
+
+  workflow     AutomationWorkflow @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+  organization Organization?      @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+
+  @@index([workflowId])
+  @@index([organizationId])
+  @@map("automation_executions")
+}
+
+// ============================================================================
+// 6. MEDIA LIBRARY, NOTIFICATIONS & AUDIT LOGS
+// ============================================================================
+
+model MediaAsset {
+  id             String    @id @default(cuid())
+  organizationId String
+  name           String
+  type           MediaType
+  mimeType       String
+  sizeBytes      Int       @default(0)
+  url            String
+  thumbnailUrl   String?
+  tags           String[]  @default([])
+  isGenerated    Boolean   @default(false)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  postMedia    PostMedia[]
+
+  @@index([organizationId, type])
+  @@map("media_assets")
+}
+
+model Notification {
+  id             String   @id @default(cuid())
+  organizationId String?
+  userId         String?
+  title          String
+  message        String
+  category       String   @default("SYSTEM")
+  isRead         Boolean  @default(false)
+  actionUrl      String?
+  createdAt      DateTime @default(now())
+
+  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User?         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead])
+  @@index([organizationId])
+  @@map("notifications")
+}
+
+model AuditLog {
+  id             String   @id @default(cuid())
+  organizationId String?
+  userId         String?
+  action         String
+  resource       String
+  resourceId     String?
+  ipAddress      String?
+  details        Json?
+  createdAt      DateTime @default(now())
+
+  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  user         User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId])
+  @@index([userId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
