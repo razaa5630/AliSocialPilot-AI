@@ -15,6 +15,12 @@ import bcrypt from "bcryptjs";
 const prisma = new PrismaClient();
 
 async function main() {
+  const existingUsers = await prisma.user.count();
+  if (existingUsers > 0) {
+    console.log("Database already seeded, skipping.");
+    return;
+  }
+
   console.log("Seeding AliSocialPilot AI database...");
 
   // 1. Seed Social Platforms Capability Registry
