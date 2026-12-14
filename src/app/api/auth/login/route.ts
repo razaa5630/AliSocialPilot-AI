@@ -121,6 +121,29 @@ export async function POST(req: NextRequest) {
     return response;
   } catch (error) {
     console.error("[Login] Error:", error);
-    return NextResponse.json({ error: "Authentication service error" }, { status: 500 });
+    if (!process.env.DATABASE_URL) {
+      return NextResponse.json(
+        { error: "Database not configured: DATABASE_URL is missing in environment variables." },
+        { status: 500 }
+      );
+    }
+    const errObj = error as { code?: string; name?: string };
+    if (errObj?.code === "P1001") {
+      return NextResponse.json(
+        { error: "Cannot reach database server (P1001). Check DATABASE_URL." },
+        { status: 500 }
+      );
+    }
+    if (errObj?.code === "P2021" || errObj?.code === "P2022") {
+      return NextResponse.json(
+        { error: `Database schema not initialized (${errObj.code}). Run prisma db push and db:seed.` },
+        { status: 500 }
+      );
+    }
+    const detail = errObj?.code || errObj?.name || "UNKNOWN";
+    return NextResponse.json(
+      { error: `Authentication service error (${detail})` },
+      { status: 500 }
+    );
   }
 }
